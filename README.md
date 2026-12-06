@@ -26,6 +26,7 @@ Built in, configured in the `lag` section of `reef.yml`:
   - `/reef clear <items|arrows|xp|all> [seconds]` clears now, after a warning in chat when seconds are given.
   - Scheduled clearing is off by default.
   - Per-chunk limits are on by default: 300 items, 100 arrows and 100 orbs. The oldest beyond the limit are removed every 30 seconds, so a broken farm can't build a pile of thousands.
+- **Metrics file.** Every 5 seconds Reef writes `reef-metrics.json` (TPS for 1, 5 and 15 minutes, tick time now and over the last minute, players, entities, block entities, loaded chunks, heap, view and simulation distance). The Ginjer Panel reads it to show how a server is doing and to suggest what to change.
 - **Entity report.** `/reef entities` counts the entities and block entities (hoppers, furnaces, ...) in every loaded chunk. It lists the worst chunks and writes the top 30 to `reef-entities.json`, which the Ginjer Panel's lag hotspots page reads.
 
 On a shard, the clearer only touches the chunks that shard owns.

@@ -33,6 +33,7 @@ public final class Reef {
             net.minecraft.server.MinecraftServer.getServer().addTickable(() -> {
                 dev.reef.lag.DynamicDistance.tick();
                 dev.reef.lag.EntityClearer.tick();
+                dev.reef.lag.MetricsFile.tick();
             });
         }
         // same way Spigot registers /restart and friends; the CraftServer exists at this point
