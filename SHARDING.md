@@ -19,7 +19,7 @@ Use it when one server can't keep up with the number of players. Below roughly 1
 
 1. **Velocity:** add every shard to `[servers]` in `velocity.toml` and keep `bungee-plugin-message-channel = true` (the default). Use modern forwarding as usual.
 2. **World:** copy the **whole** world folder to every shard. Every copy must have the same world ID, or players will be sent to spawn when they arrive.
-   - **Coming from 1.21.11:** back up everything and stop all shards. Start **one** shard on 26.2 so it upgrades the world, stop it, then copy the upgraded world to the other shards. 26.2 moves the world ID out of `uid.dat` into the world data, so copying the upgraded folder is the safe way to keep it the same everywhere.
+   - **Coming from 1.21.11:** back up every world and the shared player data, and stop all shards. Each shard then upgrades its own copy at its first start on 26.2 (it waits 30 seconds first). The ID in `uid.dat` is carried over, so it stays the same everywhere as long as it was the same before.
    - Update all shards together. Player files saved by 26.2 can't be read by 1.21.11.
 3. **Shared player data:** create one folder that every shard can reach. That's either a folder on the same machine, or a network share if the shards run on different machines. When a shard starts, it copies any player files from its own `world/players/data` into the shared folder that aren't there yet. It never overwrites one, so the shared copy always wins. A server that was split into shards keeps everyone's inventory and position without copying anything by hand.
 4. **reef.yml** on every shard: the `regions` list must be **identical everywhere**. Only `this-server` differs.

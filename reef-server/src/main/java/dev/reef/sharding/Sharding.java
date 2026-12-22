@@ -25,6 +25,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Splits one world across several Reef servers behind a Velocity proxy.
@@ -100,7 +101,8 @@ public final class Sharding {
 
     private record SafePosition(double x, double y, double z, float yRot, float xRot) {}
 
-    private record Handoff(String targetServer, int startTick) {}
+    /** mount: the vehicle that was saved with the player, or null. The other shard spawns it again, so it must not stay here. */
+    private record Handoff(String targetServer, int startTick, @Nullable Entity mount) {}
 
     // ---- config ----
     public static volatile boolean enabled = false;
@@ -397,8 +399,13 @@ public final class Sharding {
     public static void onPlayerRemoved(final ServerPlayer player) {
         final UUID uuid = player.getUUID();
         lastSafePositions.remove(uuid);
-        handoffs.remove(uuid);
+        final Handoff handoff = handoffs.remove(uuid);
         handedOff.remove(uuid);
+        // Vanilla removes the mount of a player who quits, but not when a plugin made them dismount in the quit event.
+        if (handoff != null && handoff.mount() != null && !handoff.mount().isRemoved()) {
+            handoff.mount().getPassengersAndSelf().filter(entity -> !(entity instanceof Player)).toList().forEach(entity ->
+                entity.setRemoved(Entity.RemovalReason.UNLOADED_WITH_PLAYER, org.bukkit.event.entity.EntityRemoveEvent.Cause.PLAYER_QUIT));
+        }
     }
 
     // ------------------------------------------------------------------ border crossing
@@ -443,11 +450,15 @@ public final class Sharding {
         final UUID uuid = player.getUUID();
         final MinecraftServer server = MinecraftServer.getServer();
 
+        // Same condition as the player save uses to store the vehicle with the player.
+        final Entity root = player.getRootVehicle();
+        final Entity mount = root != player && root.hasExactlyOnePlayerPassenger() ? root : null;
+
         // Save now and wait for the write, so the other shard loads exactly this state.
         server.getPlayerList().playerIo.save(player);
         server.getPlayerList().playerIo.awaitPendingSave(uuid, player.getPlainTextName());
         handedOff.add(uuid);
-        handoffs.put(uuid, new Handoff(targetServer, MinecraftServer.currentTick));
+        handoffs.put(uuid, new Handoff(targetServer, MinecraftServer.currentTick, mount));
 
         final ByteArrayDataOutput out = ByteStreams.newDataOutput();
         out.writeUTF("Connect");
