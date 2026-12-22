@@ -23,10 +23,10 @@ configured interval to notice a player holding food, or to start
 following a parent.
 
 diff --git a/net/minecraft/world/entity/ai/goal/FollowParentGoal.java b/net/minecraft/world/entity/ai/goal/FollowParentGoal.java
-index 3b158592d97f5ee2ad10b1da75101cb1669871a3..be62f04bf9c0541fda53e18f8f2e8eb563ac15a8 100644
+index 26e04169289d18911ff63495bac75884edafc2de..237930c5c0d9cdbda6e1bf79cc2b734003d1ddc4 100644
 --- a/net/minecraft/world/entity/ai/goal/FollowParentGoal.java
 +++ b/net/minecraft/world/entity/ai/goal/FollowParentGoal.java
-@@ -18,11 +18,26 @@ public class FollowParentGoal extends Goal {
+@@ -18,12 +18,27 @@ public class FollowParentGoal extends Goal {
          this.speedModifier = speedModifier;
      }
  
@@ -36,29 +36,30 @@ index 3b158592d97f5ee2ad10b1da75101cb1669871a3..be62f04bf9c0541fda53e18f8f2e8eb5
      public boolean canUse() {
          if (this.animal.getAge() >= 0) {
              return false;
-         } else {
-+            // Reef start - configurable goal check intervals
-+            final int checkCalls = dev.reef.ReefConfig.goalCheckCalls(dev.reef.ReefConfig.followParentCheckInterval);
-+            if (checkCalls > 1) {
-+                if (this.reefCheckCooldown < 0) {
-+                    this.reefCheckCooldown = this.animal.getRandom().nextInt(checkCalls); // spread checks out between mobs
-+                }
-+                if (this.reefCheckCooldown > 0) {
-+                    this.reefCheckCooldown--;
-+                    return false;
-+                }
-+                this.reefCheckCooldown = checkCalls - 1;
+         }
+ 
++        // Reef start - configurable goal check intervals
++        final int checkCalls = dev.reef.ReefConfig.goalCheckCalls(dev.reef.ReefConfig.followParentCheckInterval);
++        if (checkCalls > 1) {
++            if (this.reefCheckCooldown < 0) {
++                this.reefCheckCooldown = this.animal.getRandom().nextInt(checkCalls); // spread checks out between mobs
 +            }
-+            // Reef end - configurable goal check intervals
-             List<? extends Animal> entitiesOfClass = this.animal
-                 .level()
-                 .getEntitiesOfClass((Class<? extends Animal>)this.animal.getClass(), this.animal.getBoundingBox().inflate(8.0, 4.0, 8.0));
++            if (this.reefCheckCooldown > 0) {
++                this.reefCheckCooldown--;
++                return false;
++            }
++            this.reefCheckCooldown = checkCalls - 1;
++        }
++        // Reef end - configurable goal check intervals
+         List<? extends Animal> parents = this.animal
+             .level()
+             .getEntitiesOfClass((Class<? extends Animal>)this.animal.getClass(), this.animal.getBoundingBox().inflate(8.0, 4.0, 8.0));
 diff --git a/net/minecraft/world/entity/ai/goal/TemptGoal.java b/net/minecraft/world/entity/ai/goal/TemptGoal.java
-index 18030dc04eb7d7971e457637b5320b1e41665658..3adbef1f8a98c1fe6bf8ea09381d65d0bb178a0e 100644
+index af2bd8a5cf760792a63dfb9c2370360f288beab6..1b452afbd61be3946a9b1bd92c01fd5c9058f1c6 100644
 --- a/net/minecraft/world/entity/ai/goal/TemptGoal.java
 +++ b/net/minecraft/world/entity/ai/goal/TemptGoal.java
 @@ -48,12 +48,27 @@ public class TemptGoal extends Goal {
-         this.targetingConditions = TEMPT_TARGETING.copy().selector((entity, level) -> this.shouldFollow(entity));
+         this.targetingConditions = TEMPT_TARGETING.copy().selector((target, level) -> this.shouldFollow(target));
      }
  
 +    private int reefCheckCooldown = -1; // Reef - configurable goal check intervals

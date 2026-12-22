@@ -20,11 +20,11 @@ changes are unaffected because they always use the full sync packet.
 Toggle with optimizations.skip-useless-move-packets in reef.yml.
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index 3a817c92147bb78c60238f3ddc1644b721aed7a2..082105daea8ff0ecf44342da9384fcb5ad9e86ef 100644
+index 60af82925d2f7e605bf7340cf01f1a5668f4d725..4c6814e603bf05e952134ed4abcc132b9d57fa16 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -195,6 +195,17 @@ public class ServerEntity {
-                     flag4 = true;
+@@ -200,6 +200,17 @@ public class ServerEntity {
+                     sentRotation = true;
                  }
  
 +                // Reef start - skip useless entity move packets
@@ -38,6 +38,6 @@ index 3a817c92147bb78c60238f3ddc1644b721aed7a2..082105daea8ff0ecf44342da9384fcb5
 +                }
 +                // Reef end - skip useless entity move packets
 +
-                 if (this.entity.needsSync || this.trackDelta || this.entity instanceof LivingEntity && ((LivingEntity)this.entity).isFallFlying()) {
-                     Vec3 deltaMovement = this.entity.getDeltaMovement();
-                     double d = deltaMovement.distanceToSqr(this.lastSentMovement);
+                 if (this.entity.needsSync || this.trackDelta || this.entity instanceof LivingEntity livingEntity && livingEntity.isFallFlying()) {
+                     Vec3 movement = this.entity.getDeltaMovement();
+                     double diff = movement.distanceToSqr(this.lastSentMovement);

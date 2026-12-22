@@ -320,7 +320,7 @@ public final class Sharding {
     }
 
     public static boolean ownsChunk(final Level level, final ChunkPos pos) {
-        return !isSharded(level) || ownedHere((pos.x << 4) + 8.5, (pos.z << 4) + 8.5); // chunk centre
+        return !isSharded(level) || ownedHere((pos.x() << 4) + 8.5, (pos.z() << 4) + 8.5); // chunk centre
     }
 
     /** Whether this entity should tick. Players and anything carrying a passenger always do. */

@@ -17,10 +17,10 @@ and entity cramming damage (maxEntityCramming) no longer applies between
 mobs, so cramming-based kill farms stop working.
 
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 7896790cd477f032b64e4fc50fe116f32eb2d581..36bd165520f0038012d069bd520bcad58bd5ba8d 100644
+index be1d0f1aabd607e229ab7fb641893afaf80656b9..d3f594868ba714eabbaaca52bfeb0b0fe9b39534 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -3825,6 +3825,29 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3893,6 +3893,29 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      protected void serverAiStep() {
      }
  
@@ -50,7 +50,7 @@ index 7896790cd477f032b64e4fc50fe116f32eb2d581..36bd165520f0038012d069bd520bcad5
      protected void pushEntities() {
          // Paper start - don't run getEntities if we're not going to use its result
          if (!this.isPushable()) {
-@@ -3841,7 +3864,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3909,7 +3932,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              return;
          }
          // Paper end - don't run getEntities if we're not going to use its result

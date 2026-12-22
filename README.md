@@ -1,6 +1,6 @@
 # Reef
 
-A performance-focused fork of [Paper](https://github.com/PaperMC/Paper) for Minecraft **1.21.11**, porting optimizations from [Pufferfish](https://github.com/pufferfish-gg/Pufferfish).
+A performance-focused fork of [Paper](https://github.com/PaperMC/Paper) for Minecraft **26.2**, porting optimizations from [Pufferfish](https://github.com/pufferfish-gg/Pufferfish).
 
 Reef aims to stay fully compatible with Paper plugins. Optimizations that change vanilla behaviour are toggleable in `reef.yml`.
 
@@ -46,11 +46,11 @@ Both need operator or the `reef.command` permission.
 
 ## Update checks
 
-At startup and in `/version`, Reef compares the running build with the latest commit on GitHub (`update-checker` in `reef.yml`, default `ginjerul/reef` / `main`). This only works while the repository is public.
+At startup and in `/version`, Reef compares the running build with the latest commit on GitHub (`update-checker` in `reef.yml`, default `ginjerul/reef` / `mc-26.2`). This only works while the repository is public.
 
 ## Building
 
-Requirements: **Java 21** (e.g. [Temurin 21](https://adoptium.net/)) and **git**.
+Requirements: **Java 25** (e.g. [Temurin 25](https://adoptium.net/)) and **git**.
 
 First time only (the build needs the project to be a git repository):
 
@@ -63,15 +63,15 @@ Then:
 
 ```bash
 ./gradlew applyAllPatches
-./gradlew createMojmapPaperclipJar
+./gradlew createPaperclipJar
 ```
 
-The server jar is the `*-paperclip-*-mojmap.jar` file in `reef-server/build/libs/`. Upload it to your server in place of the Paper jar.
+The server jar is the `*-paperclip-*.jar` file in `reef-server/build/libs/`. Upload it to your server in place of the Paper jar.
 
-Pushing to GitHub also builds the jar automatically. Download it from the **Actions** tab (artifact `reef-1.21.11`). Every push to `main` also publishes the jar as the `dev-main` pre-release, so the newest build always has the same link, no login needed:
+Pushing to GitHub also builds the jar automatically. Download it from the **Actions** tab (artifact `reef-26.2`). Every push to `mc-26.2` also publishes the jar as the `dev-mc-26.2` pre-release, so the newest build always has the same link, no login needed:
 
 ```
-https://github.com/ginjerul/reef/releases/download/dev-main/reef.jar
+https://github.com/ginjerul/reef/releases/download/dev-mc-26.2/reef.jar
 ```
 
 ## Development
@@ -91,7 +91,7 @@ Typical workflow:
 
 Mark every change with `// Reef start - <feature>` / `// Reef end - <feature>` comments so rebasing onto newer Paper builds stays easy.
 
-**Base:** Paper `ver/1.21.11` @ `c5eb0790f199da6c38d0a650e1e5cd5415b28185` (set in `gradle.properties` as `paperRef`).
+**Base:** Paper `ver/26.2` @ `e4d6dfd1597968e78a3d405dce73d1d1f14a4b81` (set in `gradle.properties` as `paperRef`).
 
 ## License & credits
 

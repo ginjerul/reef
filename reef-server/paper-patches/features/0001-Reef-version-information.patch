@@ -7,15 +7,23 @@ Subject: [PATCH] Reef version information
 PaperMC/Paper repository and always reported "Unknown version" for Reef.
 Use Reef's own version fetcher instead.
 
-diff --git a/src/main/java/org/bukkit/craftbukkit/util/CraftMagicNumbers.java b/src/main/java/org/bukkit/craftbukkit/util/CraftMagicNumbers.java
-index 9323383f7d1226d887fc9219354ac9613204cbc2..9d62ff3fc6db63cc61206953a493bd484531feed 100644
---- a/src/main/java/org/bukkit/craftbukkit/util/CraftMagicNumbers.java
-+++ b/src/main/java/org/bukkit/craftbukkit/util/CraftMagicNumbers.java
-@@ -485,7 +485,7 @@ public final class CraftMagicNumbers implements UnsafeValues {
+diff --git a/src/main/java/io/papermc/paper/PaperServerInternalAPIBridge.java b/src/main/java/io/papermc/paper/PaperServerInternalAPIBridge.java
+index 06c0dbd4099604db151b7651c93149a53143ba5f..e0da05d5db6dd1c1a58ecc084aeceeb56536e899 100644
+--- a/src/main/java/io/papermc/paper/PaperServerInternalAPIBridge.java
++++ b/src/main/java/io/papermc/paper/PaperServerInternalAPIBridge.java
+@@ -1,7 +1,6 @@
+ package io.papermc.paper;
+ 
+ import com.destroystokyo.paper.PaperSkinParts;
+-import com.destroystokyo.paper.PaperVersionFetcher;
+ import com.destroystokyo.paper.SkinParts;
+ import com.destroystokyo.paper.util.VersionFetcher;
+ import com.google.common.base.Preconditions;
+@@ -188,7 +187,7 @@ public class PaperServerInternalAPIBridge implements InternalAPIBridge {
  
      @Override
-     public com.destroystokyo.paper.util.VersionFetcher getVersionFetcher() {
--        return new com.destroystokyo.paper.PaperVersionFetcher();
+     public VersionFetcher getVersionFetcher() {
+-        return new PaperVersionFetcher();
 +        return new dev.reef.ReefVersionFetcher(); // Reef - Reef version info instead of Paper's update check
      }
  

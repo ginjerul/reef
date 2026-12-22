@@ -7,10 +7,10 @@ Loads reef.yml and starts Reef's background services right after
 Paper's own configuration has been initialized, before worlds load.
 
 diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
-index eb06d8f012684845146429832e977e6c1ddcd62b..56ab8257f67dbdd8e4070c5dad45fd31012baf06 100644
+index 0b6d7f99edde802cb464baa5a4b2b4a4dcce684a..635f74127ebc76d50b063a828b5fddaa32bc358c 100644
 --- a/net/minecraft/server/dedicated/DedicatedServer.java
 +++ b/net/minecraft/server/dedicated/DedicatedServer.java
-@@ -261,6 +261,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+@@ -238,6 +238,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
          this.paperConfigurations.initializeGlobalConfiguration(this.registryAccess());
          this.paperConfigurations.initializeWorldDefaultsConfiguration(this.registryAccess());
          // Paper end - initialize global and world-defaults configuration

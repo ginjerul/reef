@@ -16,21 +16,21 @@ Same result as before, just less work per collision candidate - which
 adds up in crowded animal pens.
 
 diff --git a/net/minecraft/world/entity/EntitySelector.java b/net/minecraft/world/entity/EntitySelector.java
-index b9ca072041f5fec0010017877a2821cd650023c5..a857c55d5bd2ea1818d238fe83bc81a564b0458d 100644
+index a3c13e421768f5e1a703b5b1167fa1c912b6f126..3bf19ad0950c797df094633c25cbf5a1514e6f23 100644
 --- a/net/minecraft/world/entity/EntitySelector.java
 +++ b/net/minecraft/world/entity/EntitySelector.java
 @@ -46,10 +46,11 @@ public final class EntitySelector {
-         Team team = entity.getTeam();
-         Team.CollisionRule collisionRule = team == null ? Team.CollisionRule.ALWAYS : team.getCollisionRule();
-         return (Predicate<Entity>)(collisionRule == Team.CollisionRule.NEVER
+         Team ownTeam = entity.getTeam();
+         Team.CollisionRule ownCollisionRule = ownTeam == null ? Team.CollisionRule.ALWAYS : ownTeam.getCollisionRule();
+         return ownCollisionRule == Team.CollisionRule.NEVER
 -            ? Predicates.alwaysFalse()
 -            : NO_SPECTATORS.and(
 +            ? Predicates.<Entity>alwaysFalse() // Reef - faster pushable selector
 +            : (Predicate<Entity>) (
-                 entity1 -> { final Entity pushedEntity = entity1; // Paper - OBFHELPER
--                    if (!pushedEntity.isPushable() || !pushedEntity.canCollideWithBukkit(entity) || !entity.canCollideWithBukkit(pushedEntity)) { // CraftBukkit - collidable API // Paper - Climbing should not bypass cramming gamerule
+                 input -> {
+-                    if (!input.isPushable() || !input.canCollideWithBukkit(entity) || !entity.canCollideWithBukkit(input)) { // CraftBukkit - collidable API // Paper - Climbing should not bypass cramming gamerule
 +                    // Reef - faster pushable selector - spectator check inlined; isPushable() dropped because canCollideWithBukkit() already checks it
-+                    if (entity1.isSpectator() || !pushedEntity.canCollideWithBukkit(entity) || !entity.canCollideWithBukkit(pushedEntity)) { // CraftBukkit - collidable API // Paper - Climbing should not bypass cramming gamerule
++                    if (input.isSpectator() || !input.canCollideWithBukkit(entity) || !entity.canCollideWithBukkit(input)) { // CraftBukkit - collidable API // Paper - Climbing should not bypass cramming gamerule
                          return false;
-                     } else if (!entity.level().isClientSide() || entity1 instanceof Player player && player.isLocalPlayer()) {
-                         Team team1 = entity1.getTeam();
+                     }
+ 

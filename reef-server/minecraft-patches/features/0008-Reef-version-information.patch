@@ -10,10 +10,10 @@ information instead. (The /version command is handled by the matching
 paper patch.)
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index cf645159d431fc93e60f8167267be00b11cb7501..9f351cf8faea83558bbacd47042373d2b7ccbdde 100644
+index 7a8d7b62904df916922ef144d1c58184cd2e921d..aae40420868f04e013d43422d3636f54bf9b3fc4 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1286,7 +1286,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1299,7 +1299,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              // Paper end - Add onboarding message for initial server start
              // Paper start - Improve outdated version checking
              if (System.getProperty("paper.disableStartupVersionCheck") == null && io.papermc.paper.configuration.GlobalConfiguration.get().updateChecker.enabled) {

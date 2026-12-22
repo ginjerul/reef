@@ -6,8 +6,8 @@ on:
   pull_request:
   workflow_dispatch:
 
-# A newer push replaces a build still running for the same branch, so two builds of main can't
-# race to publish the dev-main release (the older one finishing last would win).
+# A newer push replaces a build still running for the same branch, so two builds of mc-26.2 can't
+# race to publish the dev-mc-26.2 release (the older one finishing last would win).
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     permissions:
-      contents: write # to publish the dev-main release
+      contents: write # to publish the dev-mc-26.2 release
     # Only run on PRs if the source branch is on someone else's repo
     if: ${{ github.event_name != 'pull_request' || github.repository != github.event.pull_request.head.repo.full_name }}
     runs-on: ubuntu-latest
@@ -26,7 +26,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
       - name: Configure Git User Details
@@ -34,28 +34,28 @@ jobs:
       - name: Apply Patches
         run: ./gradlew applyAllPatches --stacktrace
       - name: Build Paperclip Jar
-        run: ./gradlew createMojmapPaperclipJar --stacktrace
+        run: ./gradlew createPaperclipJar --stacktrace
       - name: Upload Server Jar
         uses: actions/upload-artifact@v5
         with:
-          name: reef-1.21.11
-          path: reef-server/build/libs/*-paperclip-*-mojmap.jar
+          name: reef-26.2
+          path: reef-server/build/libs/*-paperclip-*.jar
           if-no-files-found: error
-      # Pushes to main: publish the jar as a rolling pre-release with a fixed download link, so
+      # Pushes to mc-26.2: publish the jar as a rolling pre-release with a fixed download link, so
       # servers (and the Ginjer Panel egg) can always fetch the newest build without logging in:
-      #   https://github.com/<owner>/<repo>/releases/download/dev-main/reef.jar
-      - name: Publish dev-main release
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      #   https://github.com/<owner>/<repo>/releases/download/dev-mc-26.2/reef.jar
+      - name: Publish dev-mc-26.2 release
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/mc-26.2' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          JAR=$(ls reef-server/build/libs/*-paperclip-*-mojmap.jar | head -n 1)
+          JAR=$(ls reef-server/build/libs/*-paperclip-*.jar | head -n 1)
           mkdir -p dist
           cp "$JAR" dist/reef.jar
-          TAG=dev-main
+          TAG=dev-mc-26.2
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" dist/reef.jar \
             --target "$GITHUB_SHA" \
             --prerelease \
-            --title "Dev build: main" \
-            --notes "Newest build of main ($(git rev-parse --short HEAD)). Download: https://github.com/${{ github.repository }}/releases/download/$TAG/reef.jar"
+            --title "Dev build: mc-26.2 (Minecraft 26.2)" \
+            --notes "Newest build of mc-26.2 for Minecraft 26.2 ($(git rev-parse --short HEAD)). Download: https://github.com/${{ github.repository }}/releases/download/$TAG/reef.jar"

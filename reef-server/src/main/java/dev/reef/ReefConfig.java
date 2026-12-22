@@ -8,6 +8,8 @@ import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -81,7 +83,7 @@ public final class ReefConfig {
     /** Compare the running build with the latest commit on GitHub at startup and in /version. */
     public static boolean updateCheckerEnabled = true;
     public static String updateCheckerRepository = "ginjerul/reef";
-    public static String updateCheckerBranch = "main";
+    public static String updateCheckerBranch = "mc-26.2";
 
     private static YamlConfiguration config;
 
@@ -122,6 +124,9 @@ public final class ReefConfig {
             "GitHub repository to check, as owner/name.");
         updateCheckerBranch = getString("update-checker.branch", updateCheckerBranch,
             "Branch that official builds come from.");
+        if (updateCheckerBranch.equals("main")) {
+            updateCheckerBranch = "mc-26.2"; // reef.yml from a 1.21.11 server; main only has 1.21.11 builds
+        }
 
         checkStuckInWallInterval = Math.max(1, getInt(
             "optimizations.check-stuck-in-wall-interval", checkStuckInWallInterval,
@@ -216,7 +221,7 @@ public final class ReefConfig {
                 id = "minecraft:" + id;
             }
             final String finalId = id;
-            EntityType.byString(id).ifPresentOrElse(
+            BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.tryParse(id)).ifPresentOrElse(
                 type -> type.dabEnabled = false,
                 () -> LOGGER.warning("Unknown entity '" + name + "' in " + "optimizations.dynamic-activation-of-brain.blacklisted-entities (" + finalId + ")")
             );

@@ -5,7 +5,7 @@ Subject: [PATCH] Pufferfish: Optimize suffocation
 
 License: GPL-3.0-only (https://www.gnu.org/licenses/gpl-3.0.html)
 Original patch from Pufferfish (https://github.com/pufferfish-gg/Pufferfish).
-Ported to 1.21.11 with reference to Gale's "Reduce in wall checks".
+Ported to 1.21.11, then 26.2, with reference to Gale's "Reduce in wall checks".
 
 The isInWall check to determine suffocation is quite expensive, and
 often is completely unnecessary to check. We do two things here to
@@ -22,24 +22,25 @@ Setting optimizations.check-stuck-in-wall-interval to 1 restores
 vanilla behaviour.
 
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 3a4da514c163e7565fc241835db52c464a5c4734..be1d0f1aabd607e229ab7fb641893afaf80656b9 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -440,7 +440,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
-         profilerFiller.push("livingEntityBaseTick");
-         if (this.isAlive() && this.level() instanceof ServerLevel serverLevel1) {
-             boolean flag = this instanceof Player;
+@@ -453,7 +453,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         profiler.push("livingEntityBaseTick");
+         if (this.isAlive() && this.level() instanceof ServerLevel level) {
+             boolean isPlayer = this instanceof Player;
 -            if (this.isInWall()) {
 +            // Reef start - Pufferfish - Optimize suffocation
 +            final int checkStuckInWallInterval = dev.reef.ReefConfig.checkStuckInWallInterval;
 +            if ((checkStuckInWallInterval <= 1 || (this.tickCount % checkStuckInWallInterval == 0 && this.couldPossiblyBeHurt(1.0F))) && this.isInWall()) {
 +                // Reef end - Pufferfish - Optimize suffocation
-                 this.hurtServer(serverLevel1, this.damageSources().inWall(), 1.0F);
-             } else if (flag && !serverLevel1.getWorldBorder().isWithinBounds(this.getBoundingBox())) {
-                 double d = serverLevel1.getWorldBorder().getDistanceToBorder(this) + serverLevel1.getWorldBorder().getSafeZone();
-@@ -1150,6 +1153,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
-         return this.getHealth() <= 0.0F;
+                 this.hurtServer(level, this.damageSources().inWall(), 1.0F);
+             } else if (isPlayer && !level.getWorldBorder().isWithinBounds(this.getBoundingBox())) {
+                 double dist = level.getWorldBorder().getDistanceToBorder(this) + level.getWorldBorder().getSafeZone();
+@@ -1423,6 +1426,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         return this.getHealth() <= 0.0F || this.dead;
      }
-
+ 
 +    // Reef start - Pufferfish - Optimize suffocation
 +    private boolean couldPossiblyBeHurt(float amount) {
 +        return !((float) this.invulnerableTime > (float) this.invulnerableDuration / 2.0F) || !(amount <= this.lastHurt);
@@ -47,5 +48,5 @@ diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/
 +    // Reef end - Pufferfish - Optimize suffocation
 +
      @Override
-     public boolean hurtServer(ServerLevel level, DamageSource damageSource, float amount) {
-         if (this.isInvulnerableTo(level, damageSource)) {
+     public boolean hurtServer(final ServerLevel level, final DamageSource source, float damage) {
+         if (this.isInvulnerableTo(level, source)) {

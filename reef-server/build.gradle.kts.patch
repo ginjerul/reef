@@ -1,9 +1,11 @@
 --- a/paper-server/build.gradle.kts
 +++ b/paper-server/build.gradle.kts
-@@ -22,6 +_,17 @@
+@@ -22,9 +_,16 @@
      minecraftVersion = providers.gradleProperty("mcVersion")
      gitFilePatches = false
  
+-    updatingMinecraft {
+-        // oldPaperCommit = "d4fe85375af18bfa88f44d7c1e6a61904ae550cc"
 +    val reef = forks.register("reef") {
 +        upstream.patchDir("paperServer") {
 +            upstreamPath = "paper-server"
@@ -11,14 +13,13 @@
 +            patchesDir = rootDirectory.dir("reef-server/paper-patches")
 +            outputDir = rootDirectory.dir("paper-server")
 +        }
-+    }
-+
+     }
 +    activeFork = reef
 +
-     spigot {
-         enabled = true
-         buildDataRef = "17f77cee7117ab9d6175f088ae8962bfd04e61a9"
-@@ -104,7 +_,20 @@
+ }
+ 
+ tasks.generateDevelopmentBundle {
+@@ -86,7 +_,20 @@
      }
  }
  
@@ -40,16 +41,16 @@
  configurations.named(log4jPlugins.compileClasspathConfigurationName) {
      extendsFrom(configurations.compileClasspath.get())
  }
-@@ -127,7 +_,7 @@
+@@ -109,7 +_,7 @@
  }
  
  dependencies {
 -    implementation(project(":paper-api"))
 +    implementation(project(":reef-api"))
-     implementation("ca.spottedleaf:concurrentutil:0.0.8")
+     implementation("ca.spottedleaf:leafpile:1.2.0")
      implementation("org.jline:jline-terminal-ffm:3.27.1") // use ffm on java 22+
      implementation("org.jline:jline-terminal-jni:3.27.1") // fall back to jni on java 21
-@@ -198,13 +_,13 @@
+@@ -171,14 +_,14 @@
          val gitBranch = git.exec(providers, "rev-parse", "--abbrev-ref", "HEAD").get().trim()
          attributes(
              "Main-Class" to "org.bukkit.craftbukkit.Main",
@@ -68,7 +69,8 @@
 +            "Brand-Name" to "Reef",
              "Build-Number" to (build ?: ""),
              "Build-Time" to buildTime.toString(),
-@@ -264,7 +_,7 @@
+             "Git-Branch" to gitBranch,
+@@ -246,7 +_,7 @@
      jvmArgumentProviders.add(provider)
  }
  
@@ -77,3 +79,23 @@
  idea {
      module {
          generatedSourceDirs.add(generatedDir.toFile())
+@@ -326,19 +_,3 @@
+     mainClass.set(null as String?)
+ }
+ 
+-fill {
+-    project("paper")
+-    versionFamily(paperweight.minecraftVersion.map { it.split(".", "-").takeWhile { part -> part.toIntOrNull() != null }.take(2).joinToString(".") })
+-    version(paperweight.minecraftVersion)
+-
+-    build {
+-        channel = providers.gradleProperty("channel").map { BuildChannel.valueOf(it.uppercase()) }
+-
+-        downloads {
+-            register("server:default") {
+-                file = tasks.createPaperclipJar.flatMap { it.outputZip }
+-                nameResolver.set { project, _, version, build -> "$project-$version-$build.jar" }
+-            }
+-        }
+-    }
+-}
