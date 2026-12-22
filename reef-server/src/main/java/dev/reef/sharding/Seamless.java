@@ -13,7 +13,6 @@ import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
-import net.minecraft.world.entity.player.Player;
 
 /**
  * Shard changes without a loading screen (experimental). The proxy never tells the client that it changed server, so
@@ -111,11 +110,6 @@ public final class Seamless {
             }
         }
         return true;
-    }
-
-    /** Between the last save and leaving: nothing may change for this player any more. */
-    public static boolean isFrozen(final Player player) {
-        return !frozen.isEmpty() && frozen.contains(player.getUUID());
     }
 
     static void unfreeze(final UUID uuid) {

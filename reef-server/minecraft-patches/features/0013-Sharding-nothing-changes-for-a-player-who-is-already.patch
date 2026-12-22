@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 14:13:08 +0000
+Subject: [PATCH] Sharding: nothing changes for a player who is already saved
+ for another shard
+
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 891747a98132a6aa8e212b99f3550c937365fd06..cca63b89057b022ce86657d7f80d50fc9eb9ec59 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -1137,6 +1137,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         if (this.isRemoved()) {
+             return;
+         }
++        if (dev.reef.sharding.Sharding.isLeaving(this)) return; // Reef - sharding - they live on on another shard
+         List<DefaultDrop> loot = new java.util.ArrayList<>(this.getInventory().getContainerSize()); // Paper - Restore vanilla drops behavior
+         boolean keepInventory = this.level().getGameRules().get(GameRules.KEEP_INVENTORY) || this.isSpectator();
+         if (!keepInventory) {
+@@ -1746,7 +1747,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     public boolean isInvulnerableTo(ServerLevel level, DamageSource damageSource) {
+         return (super.isInvulnerableTo(level, damageSource) // Paper - disable player cramming;
+             || this.isChangingDimension() && !damageSource.is(DamageTypes.ENDER_PEARL)
+-            || dev.reef.sharding.Seamless.isFrozen(this) // Reef - seamless sharding
++            || dev.reef.sharding.Sharding.isLeaving(this) // Reef - sharding - already saved for another shard
+             || !this.connection.hasClientLoaded()) || (!this.level().paperConfig().collisions.allowPlayerCrammingDamage && damageSource.is(DamageTypes.CRAMMING)); // Paper - disable player cramming;
+     }
+ 
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index bb39f916bbdb92f6a9863594104b4e29dbd0754f..3d09b87f93b78c15ae93b1aba763a626567184fc 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -453,6 +453,7 @@ public class ServerGamePacketListenerImpl
+ 
+     @Override
+     public boolean shouldHandleMessage(Packet<?> packet) {
++        if (dev.reef.sharding.Sharding.ignoresPacket(this.player, packet)) return false; // Reef - sharding - already saved for another shard
+         return super.shouldHandleMessage(packet)
+             || this.waitingForSwitchToConfig && this.connection.isConnected() && packet instanceof ServerboundConfigurationAcknowledgedPacket;
+     }
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 36bd165520f0038012d069bd520bcad58bd5ba8d..f0b6ef26be2f7397fcc14917eb1d6345dd603ff6 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -1403,6 +1403,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         if (Float.isNaN(health)) { health = getMaxHealth(); if (this.valid) {
+             System.err.println("[NAN-HEALTH] " + getScoreboardName() + " had NaN health set");
+         } } // Paper end - Check for NaN
++        if (this instanceof ServerPlayer && health < this.getHealth() && dev.reef.sharding.Sharding.isLeaving(this)) return; // Reef - sharding - already saved for another shard (plugins can lower health without damage)
+         // CraftBukkit start - Handle scaled health
+         if (this instanceof ServerPlayer) {
+             org.bukkit.craftbukkit.entity.CraftPlayer player = ((ServerPlayer) this).getBukkitEntity();
+diff --git a/net/minecraft/world/entity/item/ItemEntity.java b/net/minecraft/world/entity/item/ItemEntity.java
+index 231b48d29b6b6b840285b8b304a07702187b2e23..e999a30c8a98a9008a99127a4e0979380ccf9e0d 100644
+--- a/net/minecraft/world/entity/item/ItemEntity.java
++++ b/net/minecraft/world/entity/item/ItemEntity.java
+@@ -400,7 +400,7 @@ public class ItemEntity extends Entity implements TraceableEntity {
+ 
+     @Override
+     public void playerTouch(Player entity) {
+-        if (dev.reef.sharding.Seamless.isFrozen(entity)) return; // Reef - seamless sharding
++        if (dev.reef.sharding.Sharding.isLeaving(entity)) return; // Reef - sharding - already saved for another shard
+         if (!this.level().isClientSide()) {
+             ItemStack item = this.getItem();
+             Item item1 = item.getItem();
