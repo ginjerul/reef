@@ -15,6 +15,25 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.DiscardedPayload;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundAttackPacket;
+import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
+import net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket;
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
+import net.minecraft.network.protocol.game.ServerboundContainerSlotStateChangedPacket;
+import net.minecraft.network.protocol.game.ServerboundEditBookPacket;
+import net.minecraft.network.protocol.game.ServerboundInteractPacket;
+import net.minecraft.network.protocol.game.ServerboundPickItemFromBlockPacket;
+import net.minecraft.network.protocol.game.ServerboundPickItemFromEntityPacket;
+import net.minecraft.network.protocol.game.ServerboundPlaceRecipePacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
+import net.minecraft.network.protocol.game.ServerboundRenameItemPacket;
+import net.minecraft.network.protocol.game.ServerboundSelectBundleItemPacket;
+import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
+import net.minecraft.network.protocol.game.ServerboundSetBeaconPacket;
+import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
+import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
+import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -46,6 +65,7 @@ public final class Sharding {
     private static final Logger LOGGER = Logger.getLogger("Reef");
     private static final Identifier BUNGEE_CHANNEL = Identifier.parse("bungeecord:main");
     private static final int ARRIVAL_GRACE_TICKS = 40;
+    private static final int RETRY_TICKS = 100;
 
     /**
      * An area of the sharded world owned by one server: a polygon (rectangles, circles and curves are
@@ -102,7 +122,7 @@ public final class Sharding {
     private record SafePosition(double x, double y, double z, float yRot, float xRot) {}
 
     /** mount: the vehicle that was saved with the player, or null. The other shard spawns it again, so it must not stay here. */
-    private record Handoff(String targetServer, int startTick, @Nullable Entity mount) {}
+    private record Handoff(String targetServer, int startTick, @Nullable Entity mount, boolean guarded) {}
 
     // ---- config ----
     public static volatile boolean enabled = false;
@@ -119,6 +139,7 @@ public final class Sharding {
     private static final Map<UUID, SafePosition> lastSafePositions = new ConcurrentHashMap<>();
     private static final Map<UUID, Handoff> handoffs = new ConcurrentHashMap<>();
     private static final Set<UUID> handedOff = ConcurrentHashMap.newKeySet();
+    private static final Map<UUID, Integer> retryAt = new ConcurrentHashMap<>(); // player -> tick until which they aren't tried again
     private static final Map<UUID, Integer> held = new ConcurrentHashMap<>(); // player -> tick until which they aren't moved
 
     private Sharding() {
@@ -426,6 +447,46 @@ public final class Sharding {
         return handedOff.contains(uuid);
     }
 
+    /**
+     * The other shard loads what was saved here, so from that save until the player is gone nothing about them may
+     * change: a death or a dropped item would exist on both shards, a picked up one on neither.
+     */
+    public static boolean isLeaving(final Entity entity) {
+        return !handedOff.isEmpty() && handedOff.contains(entity.getUUID());
+    }
+
+    /** True for what a leaving player's client asks for that could move items or run a command. */
+    public static boolean ignoresPacket(final ServerPlayer player, final Packet<?> packet) {
+        if (!isLeaving(player)) {
+            return false;
+        }
+        // The client shows its guess of the result until the server has answered.
+        switch (packet) {
+            case ServerboundPlayerActionPacket action -> player.connection.ackBlockChangesUpTo(Math.max(0, action.getSequence()));
+            case ServerboundUseItemOnPacket use -> player.connection.ackBlockChangesUpTo(Math.max(0, use.getSequence()));
+            case ServerboundUseItemPacket use -> player.connection.ackBlockChangesUpTo(Math.max(0, use.getSequence()));
+            case ServerboundAttackPacket ignored -> {}
+            case ServerboundInteractPacket ignored -> {}
+            case ServerboundContainerClickPacket ignored -> {}
+            case ServerboundContainerButtonClickPacket ignored -> {}
+            case ServerboundContainerSlotStateChangedPacket ignored -> {}
+            case ServerboundSetCreativeModeSlotPacket ignored -> {}
+            case ServerboundPlaceRecipePacket ignored -> {}
+            case ServerboundPickItemFromBlockPacket ignored -> {}
+            case ServerboundPickItemFromEntityPacket ignored -> {}
+            case ServerboundSelectBundleItemPacket ignored -> {}
+            case ServerboundRenameItemPacket ignored -> {}
+            case ServerboundSelectTradePacket ignored -> {}
+            case ServerboundSetBeaconPacket ignored -> {}
+            case ServerboundEditBookPacket ignored -> {}
+            case ServerboundChatCommandPacket ignored -> {} // not the signed one: skipping that breaks the chat signatures
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static void onPlayerRemoved(final ServerPlayer player) {
         final UUID uuid = player.getUUID();
         lastSafePositions.remove(uuid);
@@ -433,6 +494,7 @@ public final class Sharding {
         final Handoff handoff = handoffs.remove(uuid);
         handedOff.remove(uuid);
         held.remove(uuid);
+        retryAt.remove(uuid);
         // Vanilla removes the mount of a player who quits, but not when a plugin made them dismount in the quit event.
         if (handoff != null && handoff.mount() != null && !handoff.mount().isRemoved()) {
             handoff.mount().getPassengersAndSelf().filter(entity -> !(entity instanceof Player)).toList().forEach(entity ->
@@ -455,8 +517,10 @@ public final class Sharding {
                 handoffs.remove(uuid);
                 handedOff.remove(uuid);
                 Seamless.unfreeze(uuid);
-                sendBack(player, Component.text("Couldn't move you to the server for that area (" + pending.targetServer()
-                    + "). It may be offline - try again in a moment.", NamedTextColor.RED));
+                releaseMount(pending);
+                retryAt.put(uuid, MinecraftServer.currentTick + RETRY_TICKS);
+                player.containerMenu.sendAllDataToRemote(); // their clicks were ignored
+                sendBack(player, unavailable(pending.targetServer()));
             }
             return; // waiting for the proxy
         }
@@ -484,7 +548,28 @@ public final class Sharding {
             return;
         }
 
+        // Nobody can be hurt while they wait for the proxy, so walking into an offline shard must not be a way to hide.
+        final Integer retry = retryAt.get(uuid);
+        if (retry != null) {
+            if (MinecraftServer.currentTick < retry) {
+                sendBack(player, unavailable(region.server()));
+                return;
+            }
+            retryAt.remove(uuid);
+        }
+
         startHandoff(player, region.server());
+    }
+
+    private static Component unavailable(final String targetServer) {
+        return Component.text("Couldn't move you to the server for that area (" + targetServer
+            + "). It may be offline - try again in a moment.", NamedTextColor.RED);
+    }
+
+    private static void releaseMount(final Handoff handoff) {
+        if (handoff.mount() != null && handoff.guarded()) {
+            handoff.mount().setInvulnerable(false);
+        }
     }
 
     private static void startHandoff(final ServerPlayer player, final String targetServer) {
@@ -495,11 +580,18 @@ public final class Sharding {
         final Entity root = player.getRootVehicle();
         final Entity mount = root != player && root.hasExactlyOnePlayerPassenger() ? root : null;
 
+        player.stopUsingItem();
+        player.closeContainer(); // puts a stack on the cursor back
+
         // Save now and wait for the write, so the other shard loads exactly this state.
         server.getPlayerList().playerIo.save(player);
         server.getPlayerList().playerIo.awaitPendingSave(uuid, player.getPlainTextName());
         handedOff.add(uuid);
-        handoffs.put(uuid, new Handoff(targetServer, MinecraftServer.currentTick, mount));
+        final boolean guard = mount != null && !mount.isInvulnerable();
+        if (guard) {
+            mount.setInvulnerable(true); // after the save, so the mount isn't invulnerable on the other shard
+        }
+        handoffs.put(uuid, new Handoff(targetServer, MinecraftServer.currentTick, mount, guard));
 
         if (Seamless.enabled() && !player.isPassenger() && player.getPassengers().isEmpty()) {
             sendToProxy(player, "ReefSeamless", targetServer); // an ordinary Velocity ignores this
