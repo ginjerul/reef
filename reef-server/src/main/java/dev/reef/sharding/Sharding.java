@@ -111,6 +111,7 @@ public final class Sharding {
     public static volatile String sharedPlayerDataFolder = "";
     public static volatile int borderProtection = 16;
     public static volatile int handoffTimeoutTicks = 100;
+    public static volatile boolean seamless = false;
     public static volatile List<Region> regions = List.of();
 
     // ---- state ----
@@ -145,6 +146,9 @@ public final class Sharding {
             "so builds, water and lava never spill into another shard's region.");
         setDefault(config, path + ".handoff-timeout-seconds", 5,
             "If the proxy hasn't moved a player after this long, they are sent back from the border.");
+        setDefault(config, path + ".seamless", false,
+            "EXPERIMENTAL: no loading screen when walking to another shard. Needs the modified Velocity on the proxy,",
+            "the same setting on every shard, and enforce-secure-profile=false in server.properties.");
         if (!config.contains(path + ".regions")) {
             config.set(path + ".regions", List.of(
                 Map.of("server", "server1", "min-x", -100000, "min-z", -100000, "max-x", 0, "max-z", 100000),
@@ -174,6 +178,7 @@ public final class Sharding {
                 LOGGER.warning("Ignoring invalid sharding region " + map + ": " + exception.getMessage());
             }
         }
+        seamless = config.getBoolean(path + ".seamless");
         regions = List.copyOf(parsed);
         shardedLevel = null; // re-resolved on next use, in case the world name changed
 
@@ -424,6 +429,7 @@ public final class Sharding {
     public static void onPlayerRemoved(final ServerPlayer player) {
         final UUID uuid = player.getUUID();
         lastSafePositions.remove(uuid);
+        Seamless.unfreeze(uuid);
         final Handoff handoff = handoffs.remove(uuid);
         handedOff.remove(uuid);
         held.remove(uuid);
@@ -448,6 +454,7 @@ public final class Sharding {
             if (MinecraftServer.currentTick - pending.startTick() > handoffTimeoutTicks) {
                 handoffs.remove(uuid);
                 handedOff.remove(uuid);
+                Seamless.unfreeze(uuid);
                 sendBack(player, Component.text("Couldn't move you to the server for that area (" + pending.targetServer()
                     + "). It may be offline - try again in a moment.", NamedTextColor.RED));
             }
@@ -494,10 +501,32 @@ public final class Sharding {
         handedOff.add(uuid);
         handoffs.put(uuid, new Handoff(targetServer, MinecraftServer.currentTick, mount));
 
+        if (Seamless.enabled() && !player.isPassenger() && player.getPassengers().isEmpty()) {
+            sendToProxy(player, "ReefSeamless", targetServer); // an ordinary Velocity ignores this
+        }
+        sendToProxy(player, "Connect", targetServer);
+    }
+
+    static void sendToProxy(final ServerPlayer player, final String... message) {
         final ByteArrayDataOutput out = ByteStreams.newDataOutput();
-        out.writeUTF("Connect");
-        out.writeUTF(targetServer);
+        for (final String part : message) {
+            out.writeUTF(part);
+        }
         player.connection.send(new ClientboundCustomPayloadPacket(new DiscardedPayload(BUNGEE_CHANNEL, out.toByteArray())));
+    }
+
+    /** The last save before the other shard loads the player. False when they aren't being moved (any more). */
+    static boolean saveAgain(final ServerPlayer player) {
+        final UUID uuid = player.getUUID();
+        if (!handoffs.containsKey(uuid) || player.isDeadOrDying()) {
+            return false;
+        }
+        handedOff.remove(uuid);
+        final MinecraftServer server = MinecraftServer.getServer();
+        server.getPlayerList().playerIo.save(player);
+        server.getPlayerList().playerIo.awaitPendingSave(uuid, player.getPlainTextName());
+        handedOff.add(uuid);
+        return true;
     }
 
     private static void sendBack(final ServerPlayer player, final Component message) {
