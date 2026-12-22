@@ -26,7 +26,8 @@ import org.bukkit.entity.Trident;
  *  - chunk limits (on by default): when one chunk holds more than the limit, the oldest are removed,
  *    so a broken farm can't build a pile of thousands
  *
- * Named items (renamed in an anvil) and thrown tridents are always kept. On a shard only the chunks
+ * The schedule and the chunk limits keep named items (plugins name all their custom items); the command clears them too.
+ * Thrown tridents are always kept. On a shard only the chunks
  * it owns are touched.
  */
 public final class EntityClearer {
@@ -50,7 +51,7 @@ public final class EntityClearer {
     private static long nextScheduledTick = -1;
     private static Pending pending = null;
 
-    private record Pending(List<Kind> kinds, long clearAtTick) {}
+    private record Pending(List<Kind> kinds, long clearAtTick, boolean named) {}
 
     private EntityClearer() {
     }
@@ -59,7 +60,8 @@ public final class EntityClearer {
         final String path = "lag.entity-clearer";
         config.setComments(path, List.of(
             "Clears dropped items, arrows stuck in blocks and experience orbs. Mobs are never touched.",
-            "Named items and thrown tridents are always kept. \"/reef clear <items|arrows|xp|all> [seconds]\" clears now."
+            "The schedule and the chunk limits keep named items (and so custom items of plugins).",
+            "\"/reef clear <items|arrows|xp|all> [seconds]\" clears now, named items too. Thrown tridents are always kept."
         ));
         scheduled = DynamicDistance.bool(config, path + ".scheduled.enabled", false, "Clear on a schedule.");
         intervalMinutes = Math.max(1, DynamicDistance.integer(config, path + ".scheduled.every-minutes", 30, "How often."));
@@ -91,12 +93,12 @@ public final class EntityClearer {
         return List.copyOf(new java.util.LinkedHashSet<>(kinds));
     }
 
-    /** Schedules a clear after a warning. Returns false if one is already counting down. */
-    public static boolean clearAfter(final List<Kind> kinds, final int seconds) {
+    /** Schedules a clear after a warning. named: named items too. Returns false if one is already counting down. */
+    public static boolean clearAfter(final List<Kind> kinds, final int seconds, final boolean named) {
         if (pending != null || kinds.isEmpty()) {
             return false;
         }
-        pending = new Pending(kinds, tick + Math.max(0, seconds) * 20L);
+        pending = new Pending(kinds, tick + Math.max(0, seconds) * 20L, named);
         if (seconds > 0) {
             warn(kinds, seconds);
         }
@@ -110,8 +112,9 @@ public final class EntityClearer {
             final long left = pending.clearAtTick() - tick;
             if (left <= 0) {
                 final List<Kind> kinds = pending.kinds();
+                final boolean named = pending.named();
                 pending = null;
-                final int removed = clearNow(kinds);
+                final int removed = clearNow(kinds, named);
                 Bukkit.broadcast(Component.text("Cleared " + removed + " " + describe(kinds) + ".", NamedTextColor.GRAY));
                 LOGGER.info("Entity clearer: removed " + removed + " " + describe(kinds));
             } else if (left % 20 == 0 && (left / 20 == 30 || left / 20 == 10 || left / 20 == 5)) {
@@ -124,7 +127,7 @@ public final class EntityClearer {
                 nextScheduledTick = tick + intervalMinutes * 1200L;
             } else if (tick >= nextScheduledTick) {
                 nextScheduledTick = tick + intervalMinutes * 1200L;
-                clearAfter(scheduledKinds, warnSeconds);
+                clearAfter(scheduledKinds, warnSeconds, false);
             }
         }
 
@@ -136,12 +139,12 @@ public final class EntityClearer {
         }
     }
 
-    /** Removes everything of these kinds right away (main thread). Returns how many. */
-    public static int clearNow(final List<Kind> kinds) {
+    /** Removes everything of these kinds right away (main thread). named: named items too. Returns how many. */
+    public static int clearNow(final List<Kind> kinds, final boolean named) {
         int removed = 0;
         for (final World world : Bukkit.getWorlds()) {
             for (final Entity entity : world.getEntities()) {
-                final Kind kind = kindOf(entity);
+                final Kind kind = kindOf(entity, named);
                 if (kind != null && kinds.contains(kind) && owned(entity)) {
                     entity.remove();
                     removed++;
@@ -157,7 +160,7 @@ public final class EntityClearer {
         for (final World world : Bukkit.getWorlds()) {
             final Map<Long, Map<Kind, List<Entity>>> byChunk = new HashMap<>();
             for (final Entity entity : world.getEntities()) {
-                final Kind kind = kindOf(entity);
+                final Kind kind = kindOf(entity, false);
                 if (kind != null && owned(entity)) {
                     final long key = (((long) (entity.getLocation().getBlockX() >> 4)) & 0xffffffffL) | ((((long) (entity.getLocation().getBlockZ() >> 4)) & 0xffffffffL) << 32);
                     byChunk.computeIfAbsent(key, k -> new HashMap<>()).computeIfAbsent(kind, k -> new ArrayList<>()).add(entity);
@@ -181,12 +184,15 @@ public final class EntityClearer {
         return removed;
     }
 
-    /** What kind of junk an entity is, or null if it's never cleared. */
-    static Kind kindOf(final Entity entity) {
+    /** What kind of junk an entity is, or null if it's kept. named: named items count as junk too. */
+    static Kind kindOf(final Entity entity, final boolean named) {
         if (entity instanceof final Item item) {
+            if (named) {
+                return Kind.ITEMS;
+            }
             final var stack = item.getItemStack();
-            final boolean named = item.customName() != null || (stack.hasItemMeta() && stack.getItemMeta().hasDisplayName());
-            return named ? null : Kind.ITEMS;
+            final boolean hasName = item.customName() != null || (stack.hasItemMeta() && stack.getItemMeta().hasDisplayName());
+            return hasName ? null : Kind.ITEMS;
         }
         if (entity instanceof Trident) {
             return null; // players want their tridents back
