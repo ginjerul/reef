@@ -54,9 +54,9 @@ public final class ReefCommand extends Command {
                 if (kinds.isEmpty()) {
                     sender.sendMessage(Component.text("Usage: /reef clear <items|arrows|xp|all> [warning seconds]", NamedTextColor.RED));
                 } else if (seconds == 0) {
-                    final int removed = dev.reef.lag.EntityClearer.clearNow(kinds);
+                    final int removed = dev.reef.lag.EntityClearer.clearNow(kinds, true);
                     sender.sendMessage(Component.text("Removed " + removed + " " + dev.reef.lag.EntityClearer.describe(kinds) + ".", NamedTextColor.GREEN));
-                } else if (dev.reef.lag.EntityClearer.clearAfter(kinds, seconds)) {
+                } else if (dev.reef.lag.EntityClearer.clearAfter(kinds, seconds, true)) {
                     sender.sendMessage(Component.text("Clearing " + dev.reef.lag.EntityClearer.describe(kinds) + " in " + seconds + " seconds; players were warned.", NamedTextColor.GREEN));
                 } else {
                     sender.sendMessage(Component.text("A clear is already counting down.", NamedTextColor.YELLOW));

@@ -22,7 +22,7 @@ Reef aims to stay fully compatible with Paper plugins. Optimizations that change
 Built in, configured in the `lag` section of `reef.yml`:
 
 - **Dynamic view distance** (on by default). When the average tick takes longer than 45 ms, Reef lowers the simulation distance a step, then the view distance, down to 3 and 5 chunks. Once ticks stay under 35 ms for a minute, it raises them again, view first, up to `view-distance` and `simulation-distance` in `server.properties`. `/reef` shows the current values.
-- **Entity clearer.** It removes dropped items, arrows stuck in blocks and experience orbs. Mobs, named items and thrown tridents are never removed.
+- **Entity clearer.** It removes dropped items, arrows stuck in blocks and experience orbs. Mobs and thrown tridents are never removed. The schedule and the chunk limits also keep named items (plugins name their custom items); `/reef clear` removes those too.
   - `/reef clear <items|arrows|xp|all> [seconds]` clears now, after a warning in chat when seconds are given.
   - Scheduled clearing is off by default.
   - Per-chunk limits are on by default: 300 items, 100 arrows and 100 orbs. The oldest beyond the limit are removed every 30 seconds, so a broken farm can't build a pile of thousands.
