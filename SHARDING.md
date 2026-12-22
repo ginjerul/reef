@@ -73,6 +73,15 @@ Plugins with their own vehicles (ships, tanks) need the crew to stay together at
 - `Sharding.holdPlayer(UUID player, int ticks)`: don't move this player to another shard for this many ticks, even past the border. Call it again while they are aboard. It runs out by itself.
 - `Sharding.transferPlayer(UUID player, String server)`: move this player to that shard now. False if they can't be moved.
 
+## No loading screen (experimental)
+
+Normally the client shows a loading screen when it changes shard. With a modified Velocity, [reef-velocity](https://github.com/ginjerul/reef-velocity), players **on foot** cross without one. The proxy logs in on the next shard in the background and swaps the connections once the player is saved there.
+
+1. Use the `reef-velocity` jar as the proxy and start it with the shards' names from `velocity.toml`: `java -Dreef.seamless=europe,asia -jar velocity.jar`
+2. On every shard, set `sharding.seamless: true` in `reef.yml` and `enforce-secure-profile=false` in `server.properties`, then restart them all.
+
+It's off by default. Players who can't cross this way get the ordinary loading screen: riders and people on ships, clients on another Minecraft version than the shard, and shards whose datapacks differ. Chat is sent unsigned while it's on. The first crossing after a restart can hold the controls for about a second. It hasn't been tested with online-mode accounts or more than two players.
+
 ## Limitations
 
 - **Plugin data isn't shared.** Plugins that keep data per server (economy, claims, towns, homes) need their own database-backed cross-server support. LuckPerms with MySQL works, for example.

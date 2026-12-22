@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Reef <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 12:47:37 +0000
+Subject: [PATCH] Seamless sharding
+
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 6ba61618bd79b4062a9f6b61a7bbdddf5dac6c7b..891747a98132a6aa8e212b99f3550c937365fd06 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -1746,6 +1746,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     public boolean isInvulnerableTo(ServerLevel level, DamageSource damageSource) {
+         return (super.isInvulnerableTo(level, damageSource) // Paper - disable player cramming;
+             || this.isChangingDimension() && !damageSource.is(DamageTypes.ENDER_PEARL)
++            || dev.reef.sharding.Seamless.isFrozen(this) // Reef - seamless sharding
+             || !this.connection.hasClientLoaded()) || (!this.level().paperConfig().collisions.allowPlayerCrammingDamage && damageSource.is(DamageTypes.CRAMMING)); // Paper - disable player cramming;
+     }
+ 
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index b8a4b4cc02a2fc6b70f4b840796eed501aad6239..514eca4f2469c423aad0b779ed47dc43c8947775 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -179,6 +179,8 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+                 return;
+             }
+ 
++            if (this instanceof ServerGamePacketListenerImpl game && dev.reef.sharding.Seamless.onProxyMessage(game.player, identifier, data)) return; // Reef - seamless sharding
++
+             if (identifier.equals(MINECRAFT_BRAND)) {
+                 this.playerBrand = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.wrappedBuffer(data)).readUtf(256);
+             }
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index e158d614abed8d16e80192c0c9abd8537c92b9dc..bb39f916bbdb92f6a9863594104b4e29dbd0754f 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -283,7 +283,7 @@ public class ServerGamePacketListenerImpl
+     private double vehicleLastGoodY;
+     private double vehicleLastGoodZ;
+     private @Nullable Vec3 awaitingPositionFromClient;
+-    private int awaitingTeleport;
++    private int awaitingTeleport = dev.reef.sharding.Seamless.firstTeleportId(); // Reef - seamless sharding - ids of two shards must not match
+     private int awaitingTeleportTime;
+     private boolean clientIsFloating;
+     private int aboveGroundTickCount;
+@@ -1865,6 +1865,21 @@ public class ServerGamePacketListenerImpl
+         this.internalTeleport(dest.getX(), dest.getY(), dest.getZ(), dest.getYaw(), dest.getPitch());
+     }
+ 
++    // Reef start - seamless sharding
++    /** The client is already here and still walking: ask where it is instead of pulling it back. */
++    public void askClientPosition() {
++        this.awaitingTeleportTime = this.tickCount;
++        this.awaitingTeleport++;
++        this.awaitingPositionFromClient = this.player.position();
++        this.lastPosX = this.player.getX();
++        this.lastPosY = this.player.getY();
++        this.lastPosZ = this.player.getZ();
++        this.lastYaw = this.player.getYRot();
++        this.lastPitch = this.player.getXRot();
++        this.send(ClientboundPlayerPositionPacket.of(this.awaitingTeleport, new PositionMoveRotation(Vec3.ZERO, Vec3.ZERO, 0.0F, 0.0F), Relative.ALL));
++    }
++    // Reef end - seamless sharding
++
+     public void internalTeleport(double x, double y, double z, float yRot, float xRot) {
+         this.internalTeleport(new PositionMoveRotation(new Vec3(x, y, z), Vec3.ZERO, yRot, xRot), Collections.emptySet());
+     }
+@@ -2731,6 +2746,12 @@ public class ServerGamePacketListenerImpl
+     }
+ 
+     public void sendPlayerChatMessage(PlayerChatMessage chatMessage, ChatType.Bound boundChatType) {
++        // Reef start - seamless sharding - the client counts chat messages, and that count doesn't survive a shard change
++        if (dev.reef.sharding.Seamless.enabled()) {
++            this.sendDisguisedChatMessage(chatMessage.decoratedContent(), boundChatType);
++            return;
++        }
++        // Reef end - seamless sharding
+         // CraftBukkit start - SPIGOT-7262: if hidden we have to send as disguised message. Query whether we should send at all (but changing this may not be expected).
+         if (!this.getCraftPlayer().canSeePlayer(chatMessage.link().sender())) {
+             this.sendDisguisedChatMessage(chatMessage.decoratedContent(), boundChatType);
+diff --git a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
+index 51a29ab542136e67741be10bbc5c6377715a207c..2493bfcd596c2d05faff858ae863bbcdb418a2cd 100644
+--- a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
+@@ -396,7 +396,7 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+             }
+             this.connection.address = new java.net.InetSocketAddress(com.destroystokyo.paper.proxy.VelocityProxy.readAddress(buf), port);
+ 
+-            this.authenticatedProfile = com.destroystokyo.paper.proxy.VelocityProxy.createProfile(buf);
++            this.authenticatedProfile = dev.reef.sharding.Seamless.readProfile(com.destroystokyo.paper.proxy.VelocityProxy.createProfile(buf)); // Reef - seamless sharding
+ 
+             //TODO Update handling for lazy sessions, might not even have to do anything?
+ 
+diff --git a/net/minecraft/server/network/config/PrepareSpawnTask.java b/net/minecraft/server/network/config/PrepareSpawnTask.java
+index 5014840bf5d7ef53a4fea8aa6f3b25eb4033ff96..3111824a3b9c802a9940bcb51f30180558dd085b 100644
+--- a/net/minecraft/server/network/config/PrepareSpawnTask.java
++++ b/net/minecraft/server/network/config/PrepareSpawnTask.java
+@@ -278,6 +278,7 @@ public class PrepareSpawnTask implements ConfigurationTask {
+             }
+             // Paper end - configuration api - possibly use legacy saved server player instance
+ 
++            final boolean seamless = dev.reef.sharding.Seamless.onSpawn(serverPlayer); // Reef - seamless sharding
+             ServerPlayer var7;
+             try (ProblemReporter.ScopedCollector scopedCollector = new ProblemReporter.ScopedCollector(serverPlayer.problemPath(), PrepareSpawnTask.LOGGER)) {
+                 Optional<ValueInput> optional = PrepareSpawnTask.this.server
+@@ -306,6 +307,7 @@ public class PrepareSpawnTask implements ConfigurationTask {
+                     serverPlayer.spawnReason = org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.DEFAULT; // set Player SpawnReason to DEFAULT on first login
+                 }
+                 // Paper end - Entity#getEntitySpawnReason
++                if (!seamless || optional.isEmpty()) // Reef - seamless sharding - the data was saved again since the position was read
+                 serverPlayer.snapTo(this.spawnPosition, this.spawnAngle.x, this.spawnAngle.y);
+                 PrepareSpawnTask.this.server.getPlayerList().placeNewPlayer(connection, serverPlayer, cookie);
+                 optional.ifPresent(valueInput -> {
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index 84424ea0aa0790c172d69fa25cc03c8c079b392a..66422c8e50ba812616fcc4c28f52f362336fbcb3 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -213,6 +213,7 @@ public abstract class PlayerList {
+         // CraftBukkit start
+         mutableComponent.withStyle(ChatFormatting.YELLOW);
+         Component joinMessage = mutableComponent; // Paper - Adventure
++        if (!dev.reef.sharding.Seamless.keepClientPosition(player, serverGamePacketListenerImpl)) // Reef - seamless sharding
+         serverGamePacketListenerImpl.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
+         ServerStatus status = this.server.getStatus();
+         if (status != null && !cookie.transferred()) {
+@@ -237,7 +238,7 @@ public abstract class PlayerList {
+         // Ensure that player inventory is populated with its viewer
+         player.containerMenu.transferTo(player.containerMenu, bukkitPlayer);
+ 
+-        org.bukkit.event.player.PlayerJoinEvent playerJoinEvent = new org.bukkit.event.player.PlayerJoinEvent(bukkitPlayer, io.papermc.paper.adventure.PaperAdventure.asAdventure(mutableComponent)); // Paper - Adventure
++        org.bukkit.event.player.PlayerJoinEvent playerJoinEvent = new org.bukkit.event.player.PlayerJoinEvent(bukkitPlayer, dev.reef.sharding.Seamless.isMoving(player) ? null : io.papermc.paper.adventure.PaperAdventure.asAdventure(mutableComponent)); // Reef - seamless sharding // Paper - Adventure
+         this.cserver.getPluginManager().callEvent(playerJoinEvent);
+ 
+         if (!player.connection.isAcceptingMessages()) {
+@@ -303,6 +304,7 @@ public abstract class PlayerList {
+         // Paper - move loading pearls / parent vehicle up
+         player.initInventoryMenu();
+         this.server.notificationManager().playerJoined(player);
++        dev.reef.sharding.Seamless.afterJoin(player); // Reef - seamless sharding
+         serverGamePacketListenerImpl.resumeFlushing();
+         // Paper start - Configurable player collision; Add to collideRule team if needed
+         final net.minecraft.world.scores.Scoreboard scoreboard = this.getServer().getLevel(Level.OVERWORLD).getScoreboard();
+@@ -439,7 +441,7 @@ public abstract class PlayerList {
+             player.closeContainer(org.bukkit.event.inventory.InventoryCloseEvent.Reason.DISCONNECT); // Paper - Inventory close reason
+         }
+ 
+-        org.bukkit.event.player.PlayerQuitEvent playerQuitEvent = new org.bukkit.event.player.PlayerQuitEvent(player.getBukkitEntity(), leaveMessage, player.quitReason); // Paper - Adventure & Add API for quit reason
++        org.bukkit.event.player.PlayerQuitEvent playerQuitEvent = new org.bukkit.event.player.PlayerQuitEvent(player.getBukkitEntity(), dev.reef.sharding.Seamless.isMoving(player) ? null : leaveMessage, player.quitReason); // Paper - Adventure & Add API for quit reason
+         this.cserver.getPluginManager().callEvent(playerQuitEvent);
+         player.getBukkitEntity().disconnect();
+ 
+diff --git a/net/minecraft/world/entity/item/ItemEntity.java b/net/minecraft/world/entity/item/ItemEntity.java
+index e82bb8f2d2b0e771dc371fd7e709116e1f5f204f..231b48d29b6b6b840285b8b304a07702187b2e23 100644
+--- a/net/minecraft/world/entity/item/ItemEntity.java
++++ b/net/minecraft/world/entity/item/ItemEntity.java
+@@ -400,6 +400,7 @@ public class ItemEntity extends Entity implements TraceableEntity {
+ 
+     @Override
+     public void playerTouch(Player entity) {
++        if (dev.reef.sharding.Seamless.isFrozen(entity)) return; // Reef - seamless sharding
+         if (!this.level().isClientSide()) {
+             ItemStack item = this.getItem();
+             Item item1 = item.getItem();
