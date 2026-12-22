@@ -48,6 +48,17 @@ sharding:
 
 `/reef` shows whether sharding is on, which server this is, and how many handoffs are in progress.
 
+## Vehicles from xv
+
+Ships, wagons and other xv vehicles cross borders with their crew, the guns on their deck and everyone standing on them. HP, damage, ammo, speed and seats come along.
+
+- Needs a Reef and an xv build from 22 December 2026 or later on **every** shard. With an older Reef, xv says so in the console and vehicles don't cross.
+- Every shard needs the same xv vehicle files. A shard that doesn't know a vehicle refuses it, and the vehicle stays where it was.
+- The vehicle crosses once all of it is past the border. Until then its crew stays on the old shard.
+- If the next shard is offline, the vehicle stops at the border.
+- xv uses the folder `xv-transfer` inside `shared-player-data-folder`. Don't delete files in it: while a vehicle changes servers, its file decides which shard has it, also after a crash.
+- To turn it off, set `vehicles_cross = false` under `[sharding]` in xv's `config.toml`.
+
 ## For plugin developers
 
 Plugins can ask which shard simulates a position, without touching server internals (call them by reflection if your plugin also runs on plain Paper):
@@ -56,6 +67,11 @@ Plugins can ask which shard simulates a position, without touching server intern
 - `dev.reef.sharding.Sharding.ownerAt(String world, double x, double z)`: the owning shard's name, or null.
 
 Use it to run block-bound features (machines, timed spawns) only on the shard that owns the block.
+
+Plugins with their own vehicles (ships, tanks) need the crew to stay together at a border. Both calls are for the main thread:
+
+- `Sharding.holdPlayer(UUID player, int ticks)`: don't move this player to another shard for this many ticks, even past the border. Call it again while they are aboard. It runs out by itself.
+- `Sharding.transferPlayer(UUID player, String server)`: move this player to that shard now. False if they can't be moved.
 
 ## Limitations
 

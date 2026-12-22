@@ -118,6 +118,7 @@ public final class Sharding {
     private static final Map<UUID, SafePosition> lastSafePositions = new ConcurrentHashMap<>();
     private static final Map<UUID, Handoff> handoffs = new ConcurrentHashMap<>();
     private static final Set<UUID> handedOff = ConcurrentHashMap.newKeySet();
+    private static final Map<UUID, Integer> held = new ConcurrentHashMap<>(); // player -> tick until which they aren't moved
 
     private Sharding() {
     }
@@ -321,6 +322,30 @@ public final class Sharding {
         return region == null ? null : region.server();
     }
 
+    /**
+     * For plugins with their own vehicles: don't move this player to another shard for this many ticks, even when
+     * they are past the border. Runs out by itself, so a plugin that stops calling it can't strand anyone.
+     * Main thread only.
+     */
+    public static void holdPlayer(final UUID player, final int ticks) {
+        held.put(player, MinecraftServer.currentTick + Math.min(ticks, 200));
+    }
+
+    /**
+     * For plugins with their own vehicles: move this player to another shard now, wherever they stand.
+     * False when they can't be moved (not sharded, dead, or already on their way). Main thread only.
+     */
+    public static boolean transferPlayer(final UUID player, final String targetServer) {
+        final ServerPlayer target = MinecraftServer.getServer().getPlayerList().getPlayer(player);
+        if (target == null || !isSharded(target.level()) || target.hasDisconnected() || target.connection == null
+            || target.isDeadOrDying() || targetServer.equals(thisServer) || handoffs.containsKey(player)) {
+            return false;
+        }
+        held.remove(player);
+        startHandoff(target, targetServer);
+        return true;
+    }
+
     public static boolean ownsChunk(final Level level, final ChunkPos pos) {
         return !isSharded(level) || ownedHere((pos.x << 4) + 8.5, (pos.z << 4) + 8.5); // chunk centre
     }
@@ -401,6 +426,7 @@ public final class Sharding {
         lastSafePositions.remove(uuid);
         final Handoff handoff = handoffs.remove(uuid);
         handedOff.remove(uuid);
+        held.remove(uuid);
         // Vanilla removes the mount of a player who quits, but not when a plugin made them dismount in the quit event.
         if (handoff != null && handoff.mount() != null && !handoff.mount().isRemoved()) {
             handoff.mount().getPassengersAndSelf().filter(entity -> !(entity instanceof Player)).toList().forEach(entity ->
@@ -432,6 +458,14 @@ public final class Sharding {
         if (region != null && region.server().equals(thisServer)) {
             lastSafePositions.put(uuid, new SafePosition(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot()));
             return;
+        }
+
+        final Integer heldUntil = held.get(uuid);
+        if (heldUntil != null) {
+            if (MinecraftServer.currentTick <= heldUntil) {
+                return; // a plugin moves this player together with their vehicle
+            }
+            held.remove(uuid);
         }
 
         final boolean justArrived = player.tickCount < ARRIVAL_GRACE_TICKS && lastSafePositions.containsKey(uuid);
