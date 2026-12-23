@@ -504,10 +504,11 @@ public final class Sharding {
 
     /** Called every tick for every player. */
     public static void tickPlayer(final ServerPlayer player) {
-        if (!isSharded(player.level()) || player.hasDisconnected() || player.connection == null) {
+        if (player.hasDisconnected() || player.connection == null) {
             return;
         }
         final UUID uuid = player.getUUID();
+        final boolean sharded = isSharded(player.level());
 
         final Handoff pending = handoffs.get(uuid);
         if (pending != null) {
@@ -518,9 +519,16 @@ public final class Sharding {
                 releaseMount(pending);
                 retryAt.put(uuid, MinecraftServer.currentTick + RETRY_TICKS);
                 player.containerMenu.sendAllDataToRemote(); // their clicks were ignored
-                sendBack(player, unavailable(pending.targetServer()));
+                if (sharded) {
+                    sendBack(player, unavailable(pending.targetServer()));
+                }
             }
-            return; // waiting for the proxy
+            // Waiting for the proxy. Also in another world: something can teleport them there meanwhile, and without
+            // the timeout they would stay "leaving" for good (can't be hurt, never saved).
+            return;
+        }
+        if (!sharded) {
+            return;
         }
 
         final Region region = regionAt(player.getX(), player.getZ());
