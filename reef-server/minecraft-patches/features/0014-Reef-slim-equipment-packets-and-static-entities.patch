@@ -1,0 +1,108 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ginjerul <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 09:36:47 +0000
+Subject: [PATCH] Reef slim equipment packets and static entities
+
+
+diff --git a/net/minecraft/network/protocol/game/ClientboundSetEquipmentPacket.java b/net/minecraft/network/protocol/game/ClientboundSetEquipmentPacket.java
+index 05baba9103362ce3bd840867695a76c323785180..59a7b14b18bd77d3b8adb51f96f4c7c28df464a9 100644
+--- a/net/minecraft/network/protocol/game/ClientboundSetEquipmentPacket.java
++++ b/net/minecraft/network/protocol/game/ClientboundSetEquipmentPacket.java
+@@ -47,7 +47,7 @@ public class ClientboundSetEquipmentPacket implements Packet<ClientGamePacketLis
+         output.writeVarInt(this.entity);
+         int size = this.slots.size();
+ 
+-        try (final io.papermc.paper.util.sanitizer.ItemObfuscationSession ignored = io.papermc.paper.util.sanitizer.ItemObfuscationSession.start(this.sanitize ? io.papermc.paper.configuration.GlobalConfiguration.get().anticheat.obfuscation.items.binding.level : io.papermc.paper.util.sanitizer.ItemObfuscationSession.ObfuscationLevel.NONE)) { // Paper - data sanitization
++        try (final io.papermc.paper.util.sanitizer.ItemObfuscationSession ignored = io.papermc.paper.util.sanitizer.ItemObfuscationSession.start(this.sanitize ? dev.reef.EquipmentPackets.level(io.papermc.paper.configuration.GlobalConfiguration.get().anticheat.obfuscation.items.binding.level) : io.papermc.paper.util.sanitizer.ItemObfuscationSession.ObfuscationLevel.NONE)) { // Paper - data sanitization // Reef - slim equipment packets
+         for (int i = 0; i < size; i++) {
+             Pair<EquipmentSlot, ItemStack> e = this.slots.get(i);
+             EquipmentSlot slotType = e.getFirst();
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 7e9361407042ddaabe3f66ee8957ae84b6ef2317..08a0771af90d3b77e8c705bf926335e9cf4280af 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1257,6 +1257,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             final long lastChunkUpdate = this.lastChunkUpdate;
+             final long currChunkUpdate = chunk.getUpdateCount();
+             final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk lastTrackedChunk = this.lastTrackedChunk;
++            // Reef start - static entities: who sees them is checked every 4th tick, or when players came or left
++            if (this.entity.reefStatic && lastChunkUpdate == currChunkUpdate && lastTrackedChunk == chunk
++                && dev.reef.StaticEntities.skipTracking(this.entity)) {
++                return;
++            }
++            // Reef end - static entities
+             this.lastChunkUpdate = currChunkUpdate;
+             this.lastTrackedChunk = chunk;
+ 
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index b22443cca578a4ab8150ecb9b048066f7b82aa75..a49cc111bd2650317044499490c0ef83f00fe3f4 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -1396,6 +1396,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+                 currentlyTickingEntity.lazySet(entity);
+             }
+             // Paper end - log detailed entity tick information
++        if (entity.reefStatic && dev.reef.StaticEntities.skipTick(entity)) return; // Reef - static entities
+         entity.setOldPosAndRot();
+         ProfilerFiller profiler = Profiler.get();
+         entity.tickCount++;
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index d5aeef7b14a34c08ebc0e898df9a72bfee960cfe..9bb3d7df1117c08c6c36934702026731cb84227e 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -669,13 +669,24 @@ public abstract class Entity
+         return this.tags;
+     }
+ 
++    // Reef start - static entities
++    /** Tagged with {@link dev.reef.StaticEntities#TAG}: never ticked, only kept on its vehicle. */
++    public boolean reefStatic;
++    /** Where the vehicle of a static passenger was when the passenger was last put on it. */
++    public double reefVehicleX = Double.NaN, reefVehicleY, reefVehicleZ;
++
+     public boolean addTag(final String tag) {
+-        return this.tags.add(tag); // Paper - fully limit tag size - replace set impl
++        final boolean added = this.tags.add(tag); // Paper - fully limit tag size - replace set impl
++        if (added) this.reefStatic = dev.reef.StaticEntities.isStatic(this.tags);
++        return added;
+     }
+ 
+     public boolean removeTag(final String tag) {
+-        return this.tags.remove(tag);
++        final boolean removed = this.tags.remove(tag);
++        if (removed) this.reefStatic = dev.reef.StaticEntities.isStatic(this.tags);
++        return removed;
+     }
++    // Reef end - static entities
+ 
+     public void kill(final ServerLevel level) {
+         this.remove(Entity.RemovalReason.KILLED, org.bukkit.event.entity.EntityRemoveEvent.Cause.DEATH); // CraftBukkit - add Bukkit remove cause
+@@ -2850,6 +2861,7 @@ public abstract class Entity
+                 this.customData = input.read("data", CustomData.CODEC).orElse(CustomData.EMPTY);
+                 this.tags.clear();
+                 input.read("Tags", TAG_LIST_CODEC).ifPresent(this.tags::addAll);
++                this.reefStatic = dev.reef.StaticEntities.isStatic(this.tags); // Reef - static entities
+                 this.readAdditionalSaveData(input);
+                 if (this.repositionEntityAfterLoad()) {
+                     this.reapplyPosition();
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 7eaf283e81f87f3cbc48b890a832b8db34bb8b03..a9d760647f8504d74c4b18ac6b266cabc249d28a 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -3668,9 +3668,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         List<Pair<EquipmentSlot, ItemStack>> itemsToSend = Lists.newArrayListWithCapacity(changedItems.size());
+         changedItems.forEach((slot, newItem) -> {
+             ItemStack newItemToStore = newItem.copy();
+-            itemsToSend.add(Pair.of(slot, newItemToStore));
+-            this.lastEquipmentItems.put(slot, newItemToStore);
++            // Reef start - slim equipment packets
++            final ItemStack before = this.lastEquipmentItems.put(slot, newItemToStore);
++            if (before == null || !dev.reef.EquipmentPackets.looksSame(before, newItemToStore)) {
++                itemsToSend.add(Pair.of(slot, newItemToStore));
++            }
+         });
++        if (itemsToSend.isEmpty()) return;
++        // Reef end - slim equipment packets
+         ((ServerLevel)this.level()).getChunkSource().sendToTrackingPlayers(this, new ClientboundSetEquipmentPacket(this.getId(), itemsToSend, true)); // Paper - data sanitization
+     }
+ 

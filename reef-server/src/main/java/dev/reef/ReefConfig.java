@@ -78,6 +78,16 @@ public final class ReefConfig {
     /** Don't re-send the position of entities that haven't moved. */
     public static boolean skipUselessMovePackets = true;
 
+    // ---- optimizations.slim-equipment-packets ----
+
+    /** Other players only get what they can see of worn and held items, and nothing when only the wear changed. */
+    public static boolean slimEquipmentPackets = true;
+
+    // ---- optimizations.static-entities ----
+
+    /** Entities that a plugin tagged "reef_static" aren't ticked. */
+    public static boolean staticEntities = true;
+
     // ---- update-checker ----
 
     /** Compare the running build with the latest commit on GitHub at startup and in /version. */
@@ -154,6 +164,20 @@ public final class ReefConfig {
             "optimizations.skip-useless-move-packets", skipUselessMovePackets,
             "Don't re-send the position of entities that haven't moved (normally sent every 3 seconds).",
             "Saves bandwidth with many idle animals and players. Does not change gameplay."
+        );
+
+        slimEquipmentPackets = getBoolean(
+            "optimizations.slim-equipment-packets", slimEquipmentPackets,
+            "What others wear and hold is sent without the parts they can't see (lore, stats, wear, plugin data),",
+            "and isn't sent again when a hit only wore it down. In big fights with custom gear this is most of",
+            "the network traffic. Looks the same in game; client mods can no longer read the wear and enchantment",
+            "levels of other players' gear. Turn off if a plugin needs them in the packets it reads."
+        );
+
+        staticEntities = getBoolean(
+            "optimizations.static-entities", staticEntities,
+            "Skips the tick of entities that a plugin marked as props with the scoreboard tag 'reef_static',",
+            "such as the invisible blocks that make xv vehicles solid. Other entities are not affected."
         );
 
         final String dab = "optimizations.dynamic-activation-of-brain";

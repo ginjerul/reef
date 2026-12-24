@@ -15,6 +15,8 @@ Reef aims to stay fully compatible with Paper plugins. Optimizations that change
 | Only players push mobs | Leaf | `optimizations.only-players-push-entities` | `false` |
 | Async player data saving | Reef (idea from Nitori / Leaf) | `optimizations.async-player-data-saving` | `true` |
 | Skip useless entity move packets | Reef (idea from Purpur) | `optimizations.skip-useless-move-packets` | `true` |
+| Smaller equipment packets (no lore, attributes or plugin data of other players' gear; nothing is sent when only durability changed) | Reef | `optimizations.slim-equipment-packets` | `true` |
+| No tick for props that plugins tag `reef_static` (xv's solid vehicle parts) | Reef | `optimizations.static-entities` | `true` |
 | Faster collision candidate filter | Leaf | – | always on |
 
 ## Lag tools
