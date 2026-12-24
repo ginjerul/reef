@@ -22,6 +22,7 @@ Setting optimizations.check-stuck-in-wall-interval to 1 restores
 vanilla behaviour.
 
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 07b3d08d9c2f9e978379de5a6b846a828029e2fa..7896790cd477f032b64e4fc50fe116f32eb2d581 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
 @@ -440,7 +440,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
@@ -36,10 +37,10 @@ diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/
                  this.hurtServer(serverLevel1, this.damageSources().inWall(), 1.0F);
              } else if (flag && !serverLevel1.getWorldBorder().isWithinBounds(this.getBoundingBox())) {
                  double d = serverLevel1.getWorldBorder().getDistanceToBorder(this) + serverLevel1.getWorldBorder().getSafeZone();
-@@ -1150,6 +1153,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1423,6 +1426,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return this.getHealth() <= 0.0F;
      }
-
+ 
 +    // Reef start - Pufferfish - Optimize suffocation
 +    private boolean couldPossiblyBeHurt(float amount) {
 +        return !((float) this.invulnerableTime > (float) this.invulnerableDuration / 2.0F) || !(amount <= this.lastHurt);
