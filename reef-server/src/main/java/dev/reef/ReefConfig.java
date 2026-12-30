@@ -162,8 +162,8 @@ public final class ReefConfig {
 
         skipUselessMovePackets = getBoolean(
             "optimizations.skip-useless-move-packets", skipUselessMovePackets,
-            "Don't re-send the position of entities that haven't moved (normally sent every 3 seconds).",
-            "Saves bandwidth with many idle animals and players. Does not change gameplay."
+            "Don't re-send the position of entities that haven't moved, or attributes that haven't changed.",
+            "Saves bandwidth in battles and with many idle animals and players. Does not change gameplay."
         );
 
         slimEquipmentPackets = getBoolean(

@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ginjerul <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 06:49:05 +0000
+Subject: [PATCH] Reef skip useless position and attribute packets
+
+
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 4c6814e603bf05e952134ed4abcc132b9d57fa16..f08cb0382b0a411ff6a9f25f5116e3f21846855d 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -93,9 +93,32 @@ public class ServerEntity {
+     private boolean forceStateResync;
+     public void onPlayerAdd() {
+         this.forceStateResync = true;
++        // Reef start - skip useless attribute packets - the new viewer was sent the current values: forget the ones the others don't have yet
++        if (!this.sentAttributes.isEmpty() && this.entity instanceof LivingEntity living) {
++            this.sentAttributes.entrySet().removeIf(sent -> {
++                AttributeInstance now = living.getAttributes().getInstance(sent.getKey());
++                return now == null || !sent.getValue().equals(new SentAttribute(now.getBaseValue(), now.getModifiers()));
++            });
++        }
++        // Reef end - skip useless attribute packets
+     }
+     // Paper end - fix desync when a player is added to the tracker
+ 
++    // Reef start - skip useless entity move packets
++    private boolean isStill() {
++        return (!(this.entity instanceof LivingEntity) || this.entity instanceof net.minecraft.world.entity.decoration.ArmorStand)
++            && !this.entity.needsSync
++            && !this.entity.syncPosition
++            && !this.wasRiding
++            && !this.entity.isPassenger()
++            && this.wasOnGround == this.entity.onGround()
++            && this.entity.trackingPosition().equals(this.positionCodec.base)
++            && this.entity.getDeltaMovement().equals(this.lastSentMovement)
++            && Mth.packDegrees(this.entity.getYRot()) == this.lastSentYRot
++            && Mth.packDegrees(this.entity.getXRot()) == this.lastSentXRot;
++    }
++    // Reef end - skip useless entity move packets
++
+     public void sendChanges() {
+         // Paper start - optimise collisions
+         if (((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)this.entity).moonrise$isHardColliding()) {
+@@ -137,6 +160,15 @@ public class ServerEntity {
+             this.sendDirtyEntityData();
+         }
+ 
++        // Reef start - skip useless entity move packets
++        // When a player starts seeing an entity, its full position goes to everyone who sees it. For things that
++        // lie still (stuck arrows, items, displays, armour stands) the spawn packet already said all of it, so there is nothing
++        // to correct. In a battle with many arrows around this was over half of the traffic that isn't chunks.
++        if (this.forceStateResync && dev.reef.ReefConfig.skipUselessMovePackets && this.isStill()) {
++            this.forceStateResync = false;
++        }
++        // Reef end - skip useless entity move packets
++
+         if (this.entity.syncPosition) {
+             this.tickCount = this.tickCount / this.updateInterval * this.updateInterval + this.updateInterval;
+             this.entity.syncPosition = false;
+@@ -404,6 +436,31 @@ public class ServerEntity {
+         return Mth.unpackDegrees(this.lastSentYHeadRot);
+     }
+ 
++    // Reef start - skip useless attribute packets
++    // An item losing durability counts as a new item: its modifiers are taken off and put back, and everyone who sees
++    // the player was sent the same numbers again. Others only get the attributes that differ from what they were sent
++    // last; the player always gets everything.
++    private final java.util.Map<net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute>, SentAttribute> sentAttributes = new java.util.HashMap<>();
++
++    private record SentAttribute(double base, Set<net.minecraft.world.entity.ai.attributes.AttributeModifier> modifiers) {}
++
++    private void sendAttributes(Set<AttributeInstance> dirty) {
++        if (this.entity instanceof ServerPlayer self) {
++            self.connection.send(new ClientboundUpdateAttributesPacket(this.entity.getId(), dirty));
++        }
++        List<AttributeInstance> changed = new ArrayList<>(dirty.size());
++        for (AttributeInstance attribute : dirty) {
++            SentAttribute now = new SentAttribute(attribute.getBaseValue(), attribute.getModifiers());
++            if (!now.equals(this.sentAttributes.put(attribute.getAttribute(), now))) {
++                changed.add(attribute);
++            }
++        }
++        if (!changed.isEmpty()) {
++            this.synchronizer.sendToTrackingPlayers(new ClientboundUpdateAttributesPacket(this.entity.getId(), changed));
++        }
++    }
++    // Reef end - skip useless attribute packets
++
+     private void sendDirtyEntityData() {
+         SynchedEntityData entityData = this.entity.getEntityData();
+         List<SynchedEntityData.DataValue<?>> packedValues = entityData.packDirty();
+@@ -420,6 +477,11 @@ public class ServerEntity {
+                     serverPlayer.getBukkitEntity().injectScaledMaxHealth(attributes, false);
+                 }
+                 // CraftBukkit end
++                // Reef start - skip useless attribute packets
++                if (dev.reef.ReefConfig.skipUselessMovePackets) {
++                    this.sendAttributes(attributes);
++                } else
++                // Reef end - skip useless attribute packets
+                 this.synchronizer.sendToTrackingPlayersAndSelf(new ClientboundUpdateAttributesPacket(this.entity.getId(), attributes));
+             }
+ 
