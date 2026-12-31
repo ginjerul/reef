@@ -1,5 +1,10 @@
 # Working in this repository
 
+## Ask the owner first
+Before building something new or changing how something works, ask the owner questions, with suggested answers to pick from,
+until it is clear exactly what they want and expect. Then build that. Look up what the code or earlier answers already say
+instead of asking it.
+
 ## This branch
 - `mc-26.2` is Reef for Minecraft 26.2 (Java 25). `main` is still 1.21.11, which is what the live servers download. Commit 26.2 work here and don't merge it into `main`.
 - Pushing here publishes the `dev-mc-26.2` release.
