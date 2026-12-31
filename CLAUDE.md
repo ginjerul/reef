@@ -1,5 +1,10 @@
 # Working in this repository
 
+## Ask the owner first
+Before building something new or changing how something works, ask the owner questions, with suggested answers to pick from,
+until it is clear exactly what they want and expect. Then build that. Look up what the code or earlier answers already say
+instead of asking it.
+
 ## Git
 - Commit and push straight to `main`. The owner doesn't want pull requests or feature branches; they asked not to have to merge each change.
 - Before pushing, make sure the change builds: pushing to `main` runs `.github/workflows/build.yml`, which builds the jar and publishes it as the `dev-main` release. Servers and the Ginjer Panel shard egg download that release, so a broken `main` reaches servers on their next update.
