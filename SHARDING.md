@@ -67,6 +67,8 @@ Plugins can ask which shard simulates a position, without touching server intern
 
 - `dev.reef.sharding.Sharding.ownsBlock(String world, double x, double z)`: true if this shard simulates that spot (also true for worlds that are not sharded, and when sharding is off).
 - `dev.reef.sharding.Sharding.ownerAt(String world, double x, double z)`: the owning shard's name, or null.
+- `dev.reef.sharding.Sharding.nearBorder(String world, double x, double z)`: true if this shard owns that spot but it's inside `border-protection`.
+- `dev.reef.sharding.Sharding.allowNearBorder(BiPredicate<Player, Block> rule)`: lets players change the blocks your rule accepts inside that strip (Nodes uses it for war flags). Cancel everything else there in your plugin.
 
 Use it to run block-bound features (machines, timed spawns) only on the shard that owns the block.
 

@@ -135,6 +135,7 @@ public final class Sharding {
     public static volatile List<Region> regions = List.of();
 
     // ---- state ----
+    private static volatile java.util.function.BiPredicate<org.bukkit.entity.Player, org.bukkit.block.Block> borderRule;
     private static volatile ServerLevel shardedLevel;
     private static final Map<UUID, SafePosition> lastSafePositions = new ConcurrentHashMap<>();
     private static final Map<UUID, Handoff> handoffs = new ConcurrentHashMap<>();
@@ -394,8 +395,40 @@ public final class Sharding {
         if (!ownedHere(x, z)) {
             return false;
         }
+        if (clearOfBorder(x, z)) {
+            return true;
+        }
+        final java.util.function.BiPredicate<org.bukkit.entity.Player, org.bukkit.block.Block> rule = borderRule;
+        if (rule == null) {
+            return false;
+        }
+        try {
+            return rule.test((org.bukkit.entity.Player) entity.getBukkitEntity(), level.getWorld().getBlockAt(pos.getX(), pos.getY(), pos.getZ()));
+        } catch (final Throwable throwable) {
+            LOGGER.warning("Sharding: a plugin's border rule failed: " + throwable);
+            return false;
+        }
+    }
+
+    private static boolean clearOfBorder(final double x, final double z) {
         final int strip = borderProtection;
         return strip == 0 || (ownedHere(x + strip, z) && ownedHere(x - strip, z) && ownedHere(x, z + strip) && ownedHere(x, z - strip));
+    }
+
+    /**
+     * For plugins (call by reflection): lets players change some blocks inside the border protection
+     * strip of this shard's own region, such as war flags. Blocks other shards own stay protected.
+     * The rule is asked on the main thread with the player and the block they're using or breaking.
+     * The plugin must itself cancel anything else its players could do to blocks there.
+     * One rule at a time; null removes it.
+     */
+    public static void allowNearBorder(final java.util.function.BiPredicate<org.bukkit.entity.Player, org.bukkit.block.Block> rule) {
+        borderRule = rule;
+    }
+
+    /** True if this shard simulates the spot but it's inside the border protection strip. */
+    public static boolean nearBorder(final String world, final double x, final double z) {
+        return enabled && world.equals(worldName) && ownedHere(x, z) && !clearOfBorder(x, z);
     }
 
     // ------------------------------------------------------------------ player data
