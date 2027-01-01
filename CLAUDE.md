@@ -5,6 +5,11 @@ Before building something new or changing how something works, ask the owner que
 until it is clear exactly what they want and expect. Then build that. Look up what the code or earlier answers already say
 instead of asking it.
 
+For a major feature (a new plugin, game mode, system or big rework; not fixes, balance numbers, textures or small additions), search GitHub first,
+before designing or writing code: find projects that do something similar, read how the best few work, and tell the owner in plain words
+what they are (with links), what is worth taking over and what ours should do differently. Talk that through with the owner, then build.
+Take ideas, not code, unless the licence allows it (GPL/AGPL code never goes into our plugins).
+
 ## This branch
 - `mc-26.2` is Reef for Minecraft 26.2 (Java 25). `main` is still 1.21.11, which is what the live servers download. Commit 26.2 work here and don't merge it into `main`.
 - Pushing here publishes the `dev-mc-26.2` release.
