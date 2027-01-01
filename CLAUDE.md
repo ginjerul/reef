@@ -5,6 +5,11 @@ Before building something new or changing how something works, ask the owner que
 until it is clear exactly what they want and expect. Then build that. Look up what the code or earlier answers already say
 instead of asking it.
 
+For a major feature (a new plugin, game mode, system or big rework; not fixes, balance numbers, textures or small additions), search GitHub first,
+before designing or writing code: find projects that do something similar, read how the best few work, and tell the owner in plain words
+what they are (with links), what is worth taking over and what ours should do differently. Talk that through with the owner, then build.
+Take ideas, not code, unless the licence allows it (GPL/AGPL code never goes into our plugins).
+
 ## Git
 - Commit and push straight to `main`. The owner doesn't want pull requests or feature branches; they asked not to have to merge each change.
 - Before pushing, make sure the change builds: pushing to `main` runs `.github/workflows/build.yml`, which builds the jar and publishes it as the `dev-main` release. Servers and the Ginjer Panel shard egg download that release, so a broken `main` reaches servers on their next update.
